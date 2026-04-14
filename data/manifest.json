@@ -1,0 +1,75 @@
+{
+  "version": "1.0.0",
+  "exported_at": "2026-04-14T22:38:22.207Z",
+  "chunks": {
+    "total": 28182,
+    "shards": [
+      {
+        "name": "chunks-001.ndjson.gz",
+        "rows": 2000
+      },
+      {
+        "name": "chunks-002.ndjson.gz",
+        "rows": 2000
+      },
+      {
+        "name": "chunks-003.ndjson.gz",
+        "rows": 2000
+      },
+      {
+        "name": "chunks-004.ndjson.gz",
+        "rows": 2000
+      },
+      {
+        "name": "chunks-005.ndjson.gz",
+        "rows": 2000
+      },
+      {
+        "name": "chunks-006.ndjson.gz",
+        "rows": 2000
+      },
+      {
+        "name": "chunks-007.ndjson.gz",
+        "rows": 2000
+      },
+      {
+        "name": "chunks-008.ndjson.gz",
+        "rows": 2000
+      },
+      {
+        "name": "chunks-009.ndjson.gz",
+        "rows": 2000
+      },
+      {
+        "name": "chunks-010.ndjson.gz",
+        "rows": 2000
+      },
+      {
+        "name": "chunks-011.ndjson.gz",
+        "rows": 2000
+      },
+      {
+        "name": "chunks-012.ndjson.gz",
+        "rows": 2000
+      },
+      {
+        "name": "chunks-013.ndjson.gz",
+        "rows": 2000
+      },
+      {
+        "name": "chunks-014.ndjson.gz",
+        "rows": 2000
+      },
+      {
+        "name": "chunks-015.ndjson.gz",
+        "rows": 182
+      }
+    ]
+  },
+  "glossary": {
+    "total": 416,
+    "file": "glossary.ndjson.gz"
+  },
+  "embedding_model": "text-embedding-3-large",
+  "embedding_dims": 3072
+}

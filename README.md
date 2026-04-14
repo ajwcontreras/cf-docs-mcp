@@ -109,9 +109,24 @@ npx wrangler secret put OPENAI_API_KEY
 # Paste your key when prompted
 ```
 
-#### Step 4: Build the search index
+#### Step 4: Seed with pre-built data (recommended)
 
-You need to ingest the Cloudflare docs, generate embeddings, and enrich with HyDE questions.
+The entire enriched dataset (28,182 chunks with embeddings + HyDE questions) is available as pre-built data shards. No need to run the enrichment pipeline yourself.
+
+```bash
+cd cf-docs-mcp/worker
+npm install
+node scripts/download-data.mjs --url https://cf-docs-mcp.YOUR.workers.dev
+```
+
+This downloads ~450MB of compressed data shards and seeds them into your Worker. Takes ~10 minutes.
+
+> The data shards are attached to [GitHub Releases](https://github.com/AdrianWilliamsGH/cf-docs-mcp/releases). Each release includes a `manifest.json` describing the contents.
+
+<details>
+<summary><b>Alternative: Build the index from scratch (~$3.27, ~47 min)</b></summary>
+
+If you want to build your own index from the raw Cloudflare docs:
 
 ```bash
 # Install the CLI
@@ -143,18 +158,15 @@ cf-docs embed-hyde
 
 # Check status
 cf-docs status
-```
 
-#### Step 5: Seed the Worker
-
-```bash
-cd cf-docs-mcp/worker
+# Seed the Worker
+cd ../../worker
 node scripts/seed.mjs --url https://cf-docs-mcp.YOUR.workers.dev
 ```
 
-This uploads all chunks + embeddings from your local SQLite to the Durable Object. Takes ~10 minutes for the full corpus.
+</details>
 
-#### Step 6: Test
+#### Step 5: Test
 
 ```bash
 curl -s https://cf-docs-mcp.YOUR.workers.dev/health
