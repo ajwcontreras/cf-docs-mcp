@@ -1,8 +1,12 @@
 # cf-docs-mcp
 
+![cf-docs-mcp: AI-Native Search for Cloudflare Docs](assets/hero-title.png)
+
 A remote [MCP](https://modelcontextprotocol.io) server that provides semantic search over the entire Cloudflare developer documentation. Connect it to any AI coding tool and get instant, high-quality documentation search — no API keys required for the hosted version.
 
 > **MCP** (Model Context Protocol) lets AI tools call external data sources as "tools". This server speaks Streamable HTTP transport — most modern clients support it natively.
+
+![The Problem: AI Assistants Don't Know Your Docs](assets/problem-hallucination.png)
 
 ## Try it in 30 seconds
 
@@ -12,6 +16,8 @@ claude mcp add --transport http cf-docs https://cf-docs-mcp.frosty-butterfly-d82
 ```
 
 Then ask: *"How do I use Durable Objects with WebSockets?"* — your AI assistant now searches 28,000+ Cloudflare doc chunks with vector embeddings.
+
+![One Line, Full Docs Access](assets/one-line-access.png)
 
 ## Connect Your Client
 
@@ -138,6 +144,8 @@ curl -X POST https://cf-docs-mcp.frosty-butterfly-d821.workers.dev/mcp \
 ```
 </details>
 
+![Real-World Resilience](assets/demo-resilience.png)
+
 ## Example Output
 
 Query: *"How do I use D1 with Workers?"*
@@ -187,6 +195,8 @@ The hosted instance is actively maintained. As Cloudflare updates their document
 - Rate limited to 30 requests/minute per IP
 - ~1-2 second response time (dominated by embedding API call; cached queries are instant)
 
+![Why HyDE Makes Search Better](assets/hyde-explainer.png)
+
 ## How It Works
 
 ```
@@ -201,6 +211,8 @@ Query → Synonym expansion → OpenAI embedding (cached) → Durable Object SQL
 - **text-embedding-3-large** (3072 dimensions) for maximum retrieval quality
 - **41 synonym mappings** — "lambda" → Workers, "s3" → R2, "sqlite" → D1, etc.
 
+![Battle Tested: 95% Effective Relevance](assets/battle-tested.png)
+
 ### Why this beats Cloudflare's official MCP
 
 Cloudflare's official MCP server at `mcp.cloudflare.com` searches the **OpenAPI spec** (API endpoints). This server searches the **developer documentation** (guides, tutorials, concepts, examples).
@@ -208,6 +220,8 @@ Cloudflare's official MCP server at `mcp.cloudflare.com` searches the **OpenAPI 
 Battle-tested head-to-head: **cf-docs wins 9-0-1** on documentation queries. They're complementary — use both.
 
 ## Architecture
+
+![Architecture: Cloudflare All the Way Down](assets/architecture.png)
 
 ```
 ┌─────────────────────┐     ┌──────────────────────────────────────┐
@@ -270,6 +284,8 @@ curl -s https://cf-docs-mcp.YOUR.workers.dev/admin/status
 
 <details>
 <summary><b>Alternative: Build the index from scratch (~$3.27, ~47 min)</b></summary>
+
+![How We Built the Index](assets/pipeline-cost.png)
 
 If you want to build your own index from the raw Cloudflare docs:
 
