@@ -111,17 +111,13 @@ npx wrangler secret put OPENAI_API_KEY
 
 #### Step 4: Seed with pre-built data (recommended)
 
-The entire enriched dataset (28,182 chunks with embeddings + HyDE questions) is available as pre-built data shards. No need to run the enrichment pipeline yourself.
+The entire enriched dataset (28,182 chunks with embeddings + HyDE questions) is included in the repo as plain-text NDJSON files in `data/`. No external downloads, no compressed formats — every line is inspectable JSON that you or your security team can audit.
 
 ```bash
-cd cf-docs-mcp/worker
-npm install
-node scripts/download-data.mjs --url https://cf-docs-mcp.YOUR.workers.dev
+node scripts/seed-from-data.mjs --url https://cf-docs-mcp.YOUR.workers.dev
 ```
 
-This downloads ~450MB of compressed data shards and seeds them into your Worker. Takes ~10 minutes.
-
-> The data shards are attached to [GitHub Releases](https://github.com/AdrianWilliamsGH/cf-docs-mcp/releases). Each release includes a `manifest.json` describing the contents.
+This reads from the repo's `data/` directory and seeds your Worker. Takes ~10 minutes.
 
 <details>
 <summary><b>Alternative: Build the index from scratch (~$3.27, ~47 min)</b></summary>

@@ -9,4 +9,3 @@ dist/
 vectors.db
 package-lock.json
 .DS_Store
-data/*.ndjson.gz

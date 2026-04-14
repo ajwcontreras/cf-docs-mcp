@@ -5,71 +5,73 @@
     "total": 28182,
     "shards": [
       {
-        "name": "chunks-001.ndjson.gz",
+        "name": "chunks-001.ndjson",
         "rows": 2000
       },
       {
-        "name": "chunks-002.ndjson.gz",
+        "name": "chunks-002.ndjson",
         "rows": 2000
       },
       {
-        "name": "chunks-003.ndjson.gz",
+        "name": "chunks-003.ndjson",
         "rows": 2000
       },
       {
-        "name": "chunks-004.ndjson.gz",
+        "name": "chunks-004.ndjson",
         "rows": 2000
       },
       {
-        "name": "chunks-005.ndjson.gz",
+        "name": "chunks-005.ndjson",
         "rows": 2000
       },
       {
-        "name": "chunks-006.ndjson.gz",
+        "name": "chunks-006.ndjson",
         "rows": 2000
       },
       {
-        "name": "chunks-007.ndjson.gz",
+        "name": "chunks-007.ndjson",
         "rows": 2000
       },
       {
-        "name": "chunks-008.ndjson.gz",
+        "name": "chunks-008.ndjson",
         "rows": 2000
       },
       {
-        "name": "chunks-009.ndjson.gz",
+        "name": "chunks-009.ndjson",
         "rows": 2000
       },
       {
-        "name": "chunks-010.ndjson.gz",
+        "name": "chunks-010.ndjson",
         "rows": 2000
       },
       {
-        "name": "chunks-011.ndjson.gz",
+        "name": "chunks-011.ndjson",
         "rows": 2000
       },
       {
-        "name": "chunks-012.ndjson.gz",
+        "name": "chunks-012.ndjson",
         "rows": 2000
       },
       {
-        "name": "chunks-013.ndjson.gz",
+        "name": "chunks-013.ndjson",
         "rows": 2000
       },
       {
-        "name": "chunks-014.ndjson.gz",
+        "name": "chunks-014.ndjson",
         "rows": 2000
       },
       {
-        "name": "chunks-015.ndjson.gz",
+        "name": "chunks-015.ndjson",
         "rows": 182
       }
     ]
   },
   "glossary": {
     "total": 416,
-    "file": "glossary.ndjson.gz"
+    "file": "glossary.ndjson"
   },
   "embedding_model": "text-embedding-3-large",
-  "embedding_dims": 3072
+  "embedding_dims": 3072,
+  "format": "ndjson",
+  "compression": "none"
 }
