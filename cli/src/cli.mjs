@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import ora from 'ora';
-import { getStats, getProductChunkCounts, searchGlossaryByTerm, closeDb, clearAll, clearProduct, getDbPath, getHydeStats, mergeHydeQuestions } from './db.mjs';
+import { getStats, getProductChunkCounts, searchGlossaryByTerm, closeDb, clearAll, clearProduct, getDbPath, getHydeStats } from './db.mjs';
 import { formatSearchResults, formatStatus, formatProducts, formatGlossary, formatRelatedProducts } from './format.mjs';
 
 export function createCLI() {
@@ -74,86 +74,6 @@ export function createCLI() {
           spinner.info('All chunks already embedded.');
         } else {
           spinner.succeed(`Embedded ${result.total_embedded} items.`);
-        }
-      } catch (err) {
-        spinner.fail(err.message);
-        process.exit(1);
-      } finally {
-        closeDb();
-      }
-    });
-
-  // ── janitor ─────────────────────────────────────────────
-  program
-    .command('janitor')
-    .alias('j')
-    .description('Send enriched questions to Gemini for dedup/quality cleanup')
-    .option('-b, --batch <n>', 'Chunks per batch', '80')
-    .action(async (opts) => {
-      const spinner = ora('Starting janitor pass...').start();
-
-      try {
-        const { runJanitor } = await import('./enrich.mjs');
-        const result = await runJanitor({
-          batchSize: parseInt(opts.batch),
-          onProgress: (msg) => { spinner.text = msg; },
-        });
-
-        if (result.total_cleaned === 0) {
-          spinner.info('Nothing to clean.');
-        } else {
-          spinner.succeed(`Cleaned ${result.total_cleaned} chunks across ${result.batches} batches.`);
-        }
-      } catch (err) {
-        spinner.fail(err.message);
-        process.exit(1);
-      } finally {
-        closeDb();
-      }
-    });
-
-  // ── enrich ──────────────────────────────────────────────
-  program
-    .command('enrich')
-    .alias('e')
-    .description('Generate HyDE questions for chunks via parallel LLMs (improves search quality)')
-    .option('-p, --product <product>', 'Only enrich a specific product')
-    .option('-b, --batch <n>', 'Chunks per batch', '40')
-    .option('--providers <list>', 'Comma-separated provider list (e.g., gemini,grok,chatgpt)')
-    .option('--minutes <n>', 'Stop after N minutes')
-    .option('--embed-after', 'Run hyde embedding after enrichment')
-    .action(async (opts) => {
-      const spinner = ora('Starting HyDE enrichment...').start();
-
-      try {
-        const { enrichChunks } = await import('./enrich.mjs');
-        const result = await enrichChunks({
-          product: opts.product,
-          batchSize: parseInt(opts.batch),
-          providers: opts.providers || null,
-          maxMinutes: opts.minutes ? parseInt(opts.minutes) : 0,
-          onProgress: (msg) => { spinner.text = msg; },
-        });
-
-        if (result.total_enriched === 0) {
-          spinner.info('All chunks already enriched.');
-        } else {
-          spinner.succeed(`Enriched ${result.total_enriched} chunks across ${result.batches} batches.`);
-        }
-
-        if (opts.embedAfter) {
-          spinner.start('Embedding HyDE questions...');
-          const { embedHydeQuestions } = await import('./embed.mjs');
-          const embedResult = await embedHydeQuestions({
-            onProgress: (msg) => { spinner.text = msg; },
-          });
-          spinner.succeed(`Embedded ${embedResult.total_embedded} HyDE vectors.`);
-        } else {
-          const stats = getHydeStats();
-          if (stats.enriched > stats.hyde_embedded) {
-            console.log(chalk.yellow(`\n  ${stats.enriched - stats.hyde_embedded} enriched chunks need embedding.`));
-            console.log(chalk.gray('  Run: cf-docs embed-hyde\n'));
-          }
         }
       } catch (err) {
         spinner.fail(err.message);
@@ -304,28 +224,6 @@ export function createCLI() {
         }
       } catch (err) {
         spinner.fail(err.message);
-        process.exit(1);
-      } finally {
-        closeDb();
-      }
-    });
-
-  // ── merge-hyde ──────────────────────────────────────────
-  program
-    .command('merge-hyde')
-    .alias('mh')
-    .description('Merge browser + codex HyDE questions into hyde_questions, deduped, max 7 per chunk')
-    .action(() => {
-      try {
-        const merged = mergeHydeQuestions();
-        if (merged === 0) {
-          console.log(chalk.gray('\n  Nothing to merge.\n'));
-        } else {
-          console.log(chalk.green(`\n  Merged browser questions into ${merged} chunks.\n`));
-          console.log(chalk.yellow('  HyDE embeddings invalidated — run: cf-docs embed-hyde\n'));
-        }
-      } catch (err) {
-        console.error(chalk.red(err.message));
         process.exit(1);
       } finally {
         closeDb();

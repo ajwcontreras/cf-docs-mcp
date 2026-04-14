@@ -1,121 +1,16 @@
 import { execSync, exec } from 'child_process';
-import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdtempSync, unlinkSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync, mkdtempSync } from 'fs';
 import { join } from 'path';
-import { tmpdir as osTmpdir } from 'os';
 import {
   getChunksWithoutHyde, updateHydeQuestions, getHydeStats,
-  getChunksWithoutBrowserHyde, updateBrowserHydeQuestions
 } from './db.mjs';
 
-const LAUNCHER_DIR = process.env.LAUNCHER_DIR || join(process.env.HOME || '', 'PROJECTS/launcher');
-const PARALLEL_CMD = join(LAUNCHER_DIR, 'src/parallel-bundle-wrapper.mjs');
 const BATCH_SIZE = 100;
 const CODEX_HOME = '/tmp/locked-down';
 const CODEX_SCHEMA = join(CODEX_HOME, 'hyde-schema.json');
 
-// Providers that handle big inline payloads well — cycled one at a time
-const PROVIDERS = ['deepseek', 'grok', 'kimi', 'mistral', 'gemini', 'qwen'];
+// ── Shared utilities ──
 
-// Build prompt header with golden examples and anti-patterns
-function buildPromptHeader(chunks) {
-  return [
-    `TASK: For each Cloudflare documentation chunk in the attached files, generate 3-5 hypothetical questions a developer would actually type into a search bar that this chunk answers. Complete ALL chunks from CHUNK_${chunks[0].id} to CHUNK_${chunks[chunks.length - 1].id} (${chunks.length} total across all files).`,
-    '',
-    'RULES:',
-    '- Questions must be specific to what THIS chunk covers, not the whole product',
-    '- Mix Cloudflare-specific terms with generic terms a developer migrating from AWS/GCP would use',
-    '- Match question style to content type: how-to → "How do I...", concept → "What is..." / "Why does...", reference → "What are the parameters for...", troubleshooting → "Why is X failing?"',
-    '- Each question should target a DIFFERENT aspect of the chunk (not 5 rephrasings)',
-    '- Include the product name naturally where it helps disambiguation',
-    '',
-    '=== GOLDEN EXAMPLES (generate questions like these) ===',
-    '',
-    'Chunk about D1 JSON functions → ["How do I query JSON data stored in a D1 database?","What JSON functions does Cloudflare D1 support?","Can I use json_extract or json_each in D1 SQL queries?","How to filter by a nested JSON field in D1?"]',
-    'Chunk about R2 bucket locks → ["How do I enable bucket locks on Cloudflare R2?","How to make an R2 bucket immutable or prevent object deletion?","Can I set retention policies on R2 objects via the API?","What is the API endpoint for R2 bucket lock configuration?"]',
-    'Chunk about Workers security model → ["How does Cloudflare Workers isolate code between tenants?","Is Cloudflare Workers secure for multi-tenant applications?","How does Workers defend against Spectre and side-channel attacks?","Does Cloudflare Workers use V8 isolates instead of containers?"]',
-    'Chunk about Durable Objects WebSocket attachments → ["How do I persist per-connection state with Durable Objects WebSockets?","What is serializeAttachment in Durable Objects and when should I use it?","Does WebSocket attachment data survive hibernation in Durable Objects?"]',
-    'Chunk about Cache Reserve pricing → ["How much does Cloudflare Cache Reserve cost?","What is the pricing for Cache Reserve storage and operations?","Are Cache Reserve read and write operations priced differently?"]',
-    'Chunk about Vectorize bulk upload → ["How do I bulk upload vectors to Cloudflare Vectorize?","What format does Vectorize expect for bulk vector imports?","How to insert vector embeddings into Vectorize using wrangler CLI?"]',
-    'Chunk about Cloudflare Access JWT tokens → ["How do I get the user identity from a Cloudflare Access JWT token?","What is the CF_Authorization cookie in Cloudflare Access?","How to validate Cloudflare Access application tokens in my backend?"]',
-    'Chunk about Queues Dead Letter Queues → ["How do I set up a dead letter queue in Cloudflare Queues?","What happens to messages that fail after max retries in Cloudflare Queues?","How to configure max_retries for a Cloudflare Queue consumer?"]',
-    'Chunk about Pages API deployments → ["How do I trigger a Cloudflare Pages deployment via API?","Can I schedule automatic Pages builds using a cron Worker?","How to automate Cloudflare Pages rebuilds from a CMS webhook?"]',
-    'Chunk about Load Balancing session affinity → ["How do I enable session affinity on a Cloudflare load balancer?","What is the __cflb cookie used for in Cloudflare load balancing?","How does Cloudflare load balancer sticky sessions work?"]',
-    '',
-    '=== DO NOT generate questions like these ===',
-    '',
-    'TOO VAGUE: "What is Cloudflare Workers?" / "How does caching work?"',
-    'RESTATING TITLE: "What are Cron Triggers?" for a chunk titled "Cron Triggers"',
-    'SELF-REFERENTIAL: "What does this section discuss?" / "What is described above?"',
-    'TOO ACADEMIC: "Explain the theoretical basis for TLS fingerprinting"',
-    'DUPLICATIVE: 5 rephrasings of the same question ("How do I edit..." / "How can I modify..." / "How to update...")',
-    'DANGLING PRONOUN: "How do I configure it?" / "How do I enable this feature?"',
-    'YES/NO TRIVIAL: "Can I use X?" / "Does Cloudflare support Y?" / "Is it possible to Z?"',
-    'WRONG SCOPE: Asking about the full end-to-end process when the chunk only covers one step',
-    '',
-    'OUTPUT FORMAT: Valid JSON array only. No markdown fences, no explanation, no preamble.',
-    '[{"id":123,"questions":["...","...","..."]},{"id":456,"questions":["...","..."]}]',
-  ].join('\n');
-}
-
-// Build chunk content for a file slice
-function buildChunkFile(chunks, fileNum, totalFiles) {
-  const lines = [
-    `=== FILE ${fileNum} of ${totalFiles} — CHUNK_${chunks[0].id} to CHUNK_${chunks[chunks.length - 1].id} (${chunks.length} chunks) ===`,
-    ''
-  ];
-  for (const c of chunks) {
-    const content = c.content.slice(0, 800).replace(/\n{3,}/g, '\n');
-    const type = c.pcx_content_type ? ` [${c.pcx_content_type}]` : '';
-    lines.push(`---------------- CHUNK_${c.id} ----------------`);
-    lines.push(`Product: ${c.product}${type} | Title: ${c.title}`);
-    if (c.heading_hierarchy) lines.push(`Section: ${c.heading_hierarchy}`);
-    lines.push('');
-    lines.push(content);
-  }
-  return lines.join('\n');
-}
-
-// Split chunks into N files and return array of file paths
-function buildPayloadFiles(chunks, tmpDir, numFiles = 5) {
-  const files = [];
-  const chunkSize = Math.ceil(chunks.length / numFiles);
-  for (let i = 0; i < numFiles; i++) {
-    const slice = chunks.slice(i * chunkSize, (i + 1) * chunkSize);
-    if (!slice.length) break;
-    const filePath = join(tmpDir, `chunks-${i + 1}.txt`);
-    writeFileSync(filePath, buildChunkFile(slice, i + 1, numFiles));
-    files.push(filePath);
-  }
-  return files;
-}
-
-// Scan for the most recent parallel artifacts
-function findLatestConcat(afterTimestamp) {
-  const candidates = [];
-
-  const tmpdir = osTmpdir(); // e.g. /var/folders/8h/.../T
-
-  // Scan tmpdir and /tmp for parallel-bundle-* directories
-  for (const base of [tmpdir, '/tmp']) {
-    try {
-      for (const e of readdirSync(base, { withFileTypes: true })) {
-        if (!e.isDirectory() || !e.name.startsWith('parallel-bundle-')) continue;
-        const concat = join(base, e.name, 'parallel', 'artifacts', 'concatenated_reply.txt');
-        if (existsSync(concat)) {
-          const mt = statSync(concat).mtimeMs;
-          if (mt > afterTimestamp) {
-            candidates.push({ path: concat, mtime: mt });
-          }
-        }
-      }
-    } catch {}
-  }
-
-  candidates.sort((a, b) => b.mtime - a.mtime);
-  return candidates[0]?.path || null;
-}
-
-// Normalize chunk ID from various provider formats
 function normalizeId(entry) {
   if (typeof entry.id === 'number') return entry.id;
   const raw = String(entry.id || entry.chunk_id || '');
@@ -157,259 +52,7 @@ function parseProviderResponse(text, chunkIds) {
   return best;
 }
 
-// Run provider group on one batch — accepts array of file paths
-function runBatch(providers, payloadFiles, sessionId, promptText) {
-  const uploadFlags = payloadFiles.map(f => `--direct-upload-path "${f}"`).join(' ');
-  const concurrency = providers.split(',').length;
-
-  // Write the full prompt to a temp file to avoid shell escaping issues
-  const promptFile = join(payloadFiles[0], '..', 'prompt.txt');
-  writeFileSync(promptFile, promptText);
-
-  // Short inline prompt points to the attached files; full instructions are in the first uploaded file
-  const inlinePrompt = 'Generate hypothetical developer questions for each documentation chunk in the attached files. Follow the instructions in the attached prompt file. Output ONLY a raw JSON array.';
-
-  // Add prompt file as first upload so providers see instructions
-  const allUploads = `--direct-upload-path "${promptFile}" ${uploadFlags}`;
-
-  try {
-    execSync(
-      `node "${PARALLEL_CMD}" ` +
-      `${allUploads} ` +
-      `--prompt "${inlinePrompt}" ` +
-      `--providers ${providers} ` +
-      `--concurrency ${concurrency} ` +
-      `--fast ` +
-      `--session-id "${sessionId}" 2>/dev/null`,
-      {
-        cwd: LAUNCHER_DIR,
-        timeout: 180000,
-        maxBuffer: 10 * 1024 * 1024,
-      }
-    );
-    return true;
-  } catch {
-    return false; // some providers failed, that's fine
-  }
-}
-
-// Provider groups — grok runs every batch, 3 per batch (4 every third)
-function getProviderGroup(idx) {
-  const groups = [
-    'deepseek,grok,meta',
-    'grok,kimi,mistral',
-    'grok,gemini,qwen,chatgpt',
-  ];
-  return groups[idx % groups.length];
-}
-
-// Main enrichment loop
-export async function enrichChunks({ onProgress, product = null, batchSize = BATCH_SIZE, providers = null, maxMinutes = 0 } = {}) {
-  const report = (msg) => onProgress?.(msg);
-  let totalEnriched = 0;
-  let batchNum = 0;
-  let groupIdx = 0;
-  const startTime = Date.now();
-
-  const stats = getHydeStats();
-  report(`${stats.pending} chunks need enrichment (${stats.enriched} already done)`);
-  if (providers) report(`Using providers: ${providers}`);
-  if (maxMinutes) report(`Time limit: ${maxMinutes} minutes`);
-
-  while (true) {
-    if (maxMinutes && (Date.now() - startTime) > maxMinutes * 60 * 1000) {
-      report(`Time limit reached (${maxMinutes}min). Stopping.`);
-      break;
-    }
-
-    const pending = getChunksWithoutBrowserHyde(batchSize, product);
-    if (!pending.length) break;
-
-    batchNum++;
-    const chunkIds = pending.map(c => c.id);
-    const group = providers || getProviderGroup(groupIdx);
-    groupIdx++;
-
-    report(`Batch ${batchNum}: ${pending.length} chunks → ${group} (5 files)`);
-
-    // Split chunks into 5 files for better provider performance
-    const tmpDir = mkdtempSync(join('/tmp', 'cf-enrich-'));
-    const payloadFiles = buildPayloadFiles(pending, tmpDir, 5);
-    const prompt = buildPromptHeader(pending);
-
-    const preRunTime = Date.now();
-    const sessionId = `cfe-${Date.now()}-${batchNum}`;
-
-    runBatch(group, payloadFiles, sessionId, prompt);
-
-    // Find and parse — merge ALL questions across ALL providers per chunk
-    const concatPath = findLatestConcat(preRunTime);
-    const mergedMap = new Map(); // id → Set of questions
-
-    if (concatPath) {
-      const raw = readFileSync(concatPath, 'utf-8');
-      const sections = raw.split(/^={5}\s+\w+\s+={5}$/m).filter(s => s.trim());
-
-      for (const section of sections) {
-        const parsed = parseProviderResponse(section, chunkIds);
-        for (const p of parsed) {
-          if (!mergedMap.has(p.id)) mergedMap.set(p.id, new Set());
-          for (const q of p.questions) mergedMap.get(p.id).add(q);
-        }
-      }
-    }
-
-    if (mergedMap.size === 0) {
-      report(`Batch ${batchNum}: ${group} — no parseable results, rotating providers`);
-      continue;
-    }
-
-    // Dedup: keep max 5 most unique questions per chunk
-    // Simple dedup: remove near-duplicates (same first 30 chars)
-    const results = [];
-    for (const [id, qSet] of mergedMap) {
-      const all = [...qSet];
-      const deduped = [];
-      const seen = new Set();
-      for (const q of all) {
-        const key = q.toLowerCase().slice(0, 40);
-        if (!seen.has(key)) {
-          seen.add(key);
-          deduped.push(q);
-        }
-      }
-      results.push({ id, questions: deduped.slice(0, 5) });
-    }
-
-    // Store results
-    const updates = results.map(r => ({
-      id: r.id,
-      questions: JSON.stringify(r.questions)
-    }));
-
-    updateBrowserHydeQuestions(updates);
-    totalEnriched += updates.length;
-
-    const coverage = ((updates.length / pending.length) * 100).toFixed(0);
-    report(`Batch ${batchNum}: ${group} → ${updates.length}/${pending.length} (${coverage}%) — ${totalEnriched} total`);
-  }
-
-  return { total_enriched: totalEnriched, batches: batchNum };
-}
-
-// ── Janitor: send merged questions to Gemini for dedup/quality cleanup ──
-
-function buildJanitorPayload(chunks) {
-  const lines = [
-    'TASK: For each chunk below, you have a set of raw hypothetical questions generated by multiple LLMs.',
-    'Clean them up: remove duplicates, remove vague/bad questions, keep the 3-5 best and most diverse questions.',
-    '',
-    'RULES:',
-    '- Remove near-duplicate questions (same intent, different wording)',
-    '- Remove vague questions ("What is X?" when X is the title)',
-    '- Remove yes/no questions',
-    '- Keep questions that are specific, action-oriented, and target different aspects',
-    '- Max 5 questions per chunk, min 3',
-    '',
-    'OUTPUT: Valid JSONL only. One JSON object per line: {"id":NUMBER,"questions":["...",...]]}',
-    'No markdown, no explanation.',
-    '',
-    '=== CHUNKS WITH RAW QUESTIONS ===',
-    ''
-  ];
-
-  for (const c of chunks) {
-    let questions;
-    try { questions = JSON.parse(c.hyde_questions); } catch { continue; }
-    lines.push(`---------------- CHUNK_${c.id} ----------------`);
-    lines.push(`Product: ${c.product} | Title: ${c.title}`);
-    lines.push(`Content preview: ${c.content.slice(0, 200).replace(/\n/g, ' ')}`);
-    lines.push(`Raw questions (${questions.length}):`);
-    for (const q of questions) lines.push(`  - ${q}`);
-    lines.push('');
-  }
-
-  return lines.join('\n');
-}
-
-export async function runJanitor({ onProgress, batchSize = 80 } = {}) {
-  const report = (msg) => onProgress?.(msg);
-  let totalCleaned = 0;
-  let batchNum = 0;
-
-  // Get chunks that have hyde_questions with >5 questions or haven't been janitored
-  const db = (await import('./db.mjs')).getDb();
-
-  while (true) {
-    // Find chunks with >5 questions (bloated from multi-provider merge)
-    const bloated = db.prepare(`
-      SELECT id, product, title, content, hyde_questions
-      FROM chunks
-      WHERE hyde_questions IS NOT NULL
-      AND json_array_length(hyde_questions) > 5
-      LIMIT ?
-    `).all(batchSize);
-
-    if (!bloated.length) break;
-
-    batchNum++;
-    report(`Janitor batch ${batchNum}: cleaning ${bloated.length} bloated chunks → gemini`);
-
-    const tmpDir = mkdtempSync(join('/tmp', 'cf-janitor-'));
-    const payloadFile = join(tmpDir, 'cleanup.txt');
-    writeFileSync(payloadFile, buildJanitorPayload(bloated));
-
-    const preRunTime = Date.now();
-    const sessionId = `cfj-${Date.now()}-${batchNum}`;
-
-    try {
-      execSync(
-        `node "${PARALLEL_CMD}" ` +
-        `--direct-upload-path "${payloadFile}" ` +
-        `--prompt "Deduplicate and clean the questions for each chunk. Output ONLY valid JSONL — one JSON object per line. No markdown." ` +
-        `--providers gemini ` +
-        `--concurrency 1 ` +
-        `--fast ` +
-        `--session-id "${sessionId}" 2>/dev/null`,
-        { cwd: LAUNCHER_DIR, timeout: 180000, maxBuffer: 10 * 1024 * 1024 }
-      );
-    } catch {}
-
-    const concatPath = findLatestConcat(preRunTime);
-    if (!concatPath) {
-      report(`Janitor batch ${batchNum}: no artifacts, skipping`);
-      continue;
-    }
-
-    const chunkIds = bloated.map(c => c.id);
-    const raw = readFileSync(concatPath, 'utf-8');
-    const sections = raw.split(/^={5}\s+\w+\s+={5}$/m).filter(s => s.trim());
-
-    let cleaned = [];
-    for (const section of sections) {
-      const parsed = parseProviderResponse(section, chunkIds);
-      if (parsed.length > cleaned.length) cleaned = parsed;
-    }
-
-    if (!cleaned.length) {
-      report(`Janitor batch ${batchNum}: no parseable results`);
-      continue;
-    }
-
-    const updates = cleaned.map(r => ({
-      id: r.id,
-      questions: JSON.stringify(r.questions.slice(0, 5))
-    }));
-
-    updateHydeQuestions(updates);
-    totalCleaned += updates.length;
-    report(`Janitor batch ${batchNum}: cleaned ${updates.length} chunks — ${totalCleaned} total`);
-  }
-
-  return { total_cleaned: totalCleaned, batches: batchNum };
-}
-
-// ── Codex CLI enrichment — schema-enforced, parallelizable ──
+// ── Codex CLI enrichment — schema-enforced structured output ──
 
 function buildCodexPrompt(chunks) {
   const lines = [
@@ -483,12 +126,10 @@ export async function enrichWithCodex({ onProgress, product = null, batchSize = 
       break;
     }
 
-    // Grab enough chunks for all concurrent workers
     const allPending = getChunksWithoutHyde(batchSize * concurrency, product);
     if (!allPending.length) break;
 
     waveNum++;
-    // Split into sub-batches
     const batches = [];
     for (let i = 0; i < allPending.length; i += batchSize) {
       batches.push(allPending.slice(i, i + batchSize));
@@ -496,7 +137,6 @@ export async function enrichWithCodex({ onProgress, product = null, batchSize = 
 
     report(`Wave ${waveNum}: ${allPending.length} chunks → ${batches.length} parallel codex workers`);
 
-    // Write prompts and launch all workers in parallel
     const tmpDir = mkdtempSync(join('/tmp', 'cf-codex-'));
     const promises = batches.map((batch, i) => {
       const promptFile = join(tmpDir, `prompt-${i}.txt`);
@@ -579,12 +219,10 @@ export async function janitorCodex({ onProgress, batchSize = 100, concurrency = 
   const startTime = Date.now();
   const db = (await import('./db.mjs')).getDb();
 
-  // Count all enriched chunks (janitor cleans everything, not just >5)
   const total = db.prepare('SELECT COUNT(*) as c FROM chunks WHERE hyde_questions IS NOT NULL').get().c;
   report(`${total} enriched chunks to clean up`);
   report(`Codex janitor: ${concurrency} parallel workers, ${batchSize} chunks each`);
 
-  // Track cleaned chunks by marking them — use a temp table
   db.exec('CREATE TABLE IF NOT EXISTS janitor_done (chunk_id INTEGER PRIMARY KEY)');
 
   while (true) {
@@ -626,7 +264,6 @@ export async function janitorCodex({ onProgress, batchSize = 100, concurrency = 
     const markMany = db.transaction((ids) => { for (const id of ids) markDone.run(id); });
 
     for (const { sub, result, idx } of results) {
-      // Mark all chunks in this sub-batch as processed regardless
       markMany(sub.map(c => c.id));
 
       if (!result || !Array.isArray(result)) {
