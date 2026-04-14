@@ -2,6 +2,12 @@
 
 A remote MCP server that provides semantic vector search over the entire Cloudflare developer documentation. Connect it to Claude Code, Cursor, Windsurf, or any MCP client and get instant, high-quality documentation search powered by HyDE (Hypothetical Document Embeddings).
 
+## Hosted Server — Always Up to Date
+
+The hosted instance at `cf-docs-mcp.frosty-butterfly-d821.workers.dev/mcp` is actively maintained. As Cloudflare updates their documentation, I re-run the enrichment pipeline to keep the search index current — re-ingesting changed pages, generating new HyDE questions, and re-embedding updated chunks. You don't need to deploy anything to benefit from this; just connect and search.
+
+If you deploy your own instance, you'll need to re-run the pipeline yourself when docs change. See [Keeping Your Index Fresh](#keeping-your-index-fresh) below.
+
 ## What it does
 
 Search 28,000+ Cloudflare documentation chunks using vector embeddings with score fusion:
@@ -257,7 +263,7 @@ cf-docs-mcp/
 │   │   ├── cli.mjs         # Command routing (commander)
 │   │   ├── db.mjs          # SQLite storage (better-sqlite3)
 │   │   ├── embed.mjs       # OpenAI embedding pipeline
-│   │   ├── enrich.mjs      # HyDE enrichment (4 engines + 3 janitors)
+│   │   ├── enrich.mjs      # HyDE enrichment (DeepSeek, OpenAI, Codex + janitors)
 │   │   ├── ingest.mjs      # MDX parsing + chunking
 │   │   ├── search.mjs      # Local vector search
 │   │   └── format.mjs      # Terminal output formatting
@@ -276,6 +282,33 @@ cf-docs-mcp/
 ├── LICENSE
 └── README.md
 ```
+
+## Keeping Your Index Fresh
+
+Cloudflare updates their documentation frequently. If you're running your own instance, here's how to refresh:
+
+```bash
+# Pull latest docs
+cd /tmp/cloudflare-docs && git pull
+
+# Re-ingest (only changed files get updated)
+cf-docs ingest /tmp/cloudflare-docs/src/content/docs
+
+# Embed new/changed chunks
+cf-docs embed
+
+# Enrich new chunks with HyDE questions (~$0.02 per 1000 chunks)
+cf-docs enrich-deepseek --api-key YOUR_KEY
+
+# Embed the new HyDE questions
+cf-docs embed-hyde
+
+# Re-seed the Worker
+cd cf-docs-mcp/worker
+node scripts/seed.mjs --url https://your-worker.workers.dev
+```
+
+The hosted server at `cf-docs-mcp.frosty-butterfly-d821.workers.dev/mcp` is refreshed regularly so you don't have to do this yourself.
 
 ## License
 
