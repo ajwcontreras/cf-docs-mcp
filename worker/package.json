@@ -1,0 +1,21 @@
+{
+  "name": "cf-docs-mcp",
+  "version": "1.0.0",
+  "description": "Cloudflare documentation MCP server powered by vector embeddings in a Durable Object",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "seed": "node scripts/seed.mjs"
+  },
+  "dependencies": {
+    "agents": "^0.11.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250410.0",
+    "better-sqlite3": "^12.9.0",
+    "typescript": "^5.5.0",
+    "wrangler": "^4.0.0"
+  }
+}

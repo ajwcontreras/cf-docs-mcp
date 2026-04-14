@@ -1,0 +1,17 @@
+{
+  "name": "cf-docs-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-04-14",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      { "name": "MCP_OBJECT", "class_name": "CfDocsMcp" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["CfDocsMcp"] }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}

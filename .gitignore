@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.wrangler/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.env
+*.env.local
+vectors.db
+package-lock.json
+.DS_Store
