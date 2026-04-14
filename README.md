@@ -10,6 +10,8 @@ A remote [MCP](https://modelcontextprotocol.io) server that provides semantic se
 
 ## Try it in 30 seconds
 
+> **This project is in super alpha.** There is no authentication yet. Future plans: auth will be added — probably within the day. The public demo endpoint below will likely only stay up for a limited time so people can try it out. After that, deploy your own (4 steps, see below).
+
 **Claude Code:**
 ```bash
 claude mcp add --transport http cf-docs https://cf-docs-mcp.frosty-butterfly-d821.workers.dev/mcp -s user
